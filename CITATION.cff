@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use retriewell, please cite it."
+title: "retriewell: honest error bars for retrieval evaluation"
+type: software
+authors:
+  - family-names: Kachroo
+    given-names: Raghav
+version: 0.4.0
+date-released: 2026-12-01
+license: MIT
+repository-code: "https://github.com/Mister-Raggs/retriewell"
+# TODO(author): add the arXiv preprint as preferred-citation once it has an ID.
