@@ -37,41 +37,68 @@ class Table:
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {'family': self.family, 'rows': [r.to_dict() for r in self.rows], 'notes': self.notes}
+        return {'family': self.family, 'rows': [r.to_dict() for r in self.rows], 'notes': self.notes,
+                'footnotes': self._footnotes()[1]}
+
+    def _footnotes(self):
+        """Number each distinct row warning once; return (marks per row, list of footnotes)."""
+        text, marks = [], []
+        for r in self.rows:
+            m = []
+            for w in r.comparison.warnings:
+                if w not in text:
+                    text.append(w)
+                m.append(str(text.index(w) + 1))
+            marks.append(','.join(m))
+        return marks, text
 
     def _cells(self):
-        out = []
-        for r in self.rows:
-            c = r.comparison; f = c._fmt
-            out.append([r.metric or '', f'{c.name_a} vs {c.name_b}', f(c.mean_a), f(c.mean_b), f(c.diff, True),
-                        f'[{f(c.ci[0], True)}, {f(c.ci[1], True)}]', _p(c.p_value), _p(r.p_holm),
-                        r.verdict + ('' if r.verdict == c.verdict else ' (after Holm)'),
-                        f(c.detectable_gap)])
+        from .compare import _decimals, _f
+        d = max((_decimals(r.comparison.se_total) for r in self.rows), default=2)   # one format per table
+        marks, _ = self._footnotes(); out = []
+        for r, mark in zip(self.rows, marks):
+            c = r.comparison; f = lambda x, sign=False: _f(x, sign, d)
+            cells = [f'{c.name_a} vs {c.name_b}', f(c.mean_a), f(c.mean_b), f(c.diff, True),
+                     f'[{f(c.ci[0], True)}, {f(c.ci[1], True)}]', _p(c.p_value), _p(r.p_holm),
+                     r.verdict + ('' if r.verdict == c.verdict else ' (after Holm)'), f(c.detectable_gap), mark]
+            out.append(([r.metric or ''] if self._has_metric else []) + cells)
         return out
 
-    HEADER = ['metric', 'comparison', 'A', 'B', 'gap', '95% CI', 'p', 'p (Holm)', 'verdict', 'detectable']
+    @property
+    def _has_metric(self):
+        return any(r.metric for r in self.rows)
+
+    @property
+    def header(self):
+        h = ['comparison', 'A', 'B', 'gap', '95% CI', 'p', 'p (Holm)', 'verdict', 'detectable', 'notes']
+        return (['metric'] if self._has_metric else []) + h
+
+    def _foot(self):
+        return ([f'Holm correction across {self.family}.'] + self.notes
+                + [f'[{i}] {t}' for i, t in enumerate(self._footnotes()[1], 1)])
 
     def __str__(self) -> str:
-        cells = [self.HEADER] + self._cells()
-        widths = [max(len(row[i]) for row in cells) for i in range(len(self.HEADER))]
+        cells = [self.header] + self._cells()
+        widths = [max(len(row[i]) for row in cells) for i in range(len(self.header))]
         lines = ['  '.join(v.ljust(w) for v, w in zip(row, widths)).rstrip() for row in cells]
         lines.insert(1, '  '.join('-' * w for w in widths))
-        foot = [f'Holm correction across {self.family}.'] + self.notes
-        return '\n'.join(lines + [''] + foot)
+        return '\n'.join(lines + [''] + self._foot())
 
     def to_markdown(self) -> str:
-        rows = [self.HEADER] + self._cells()
+        rows = [self.header] + self._cells()
         md = ['| ' + ' | '.join(rows[0]) + ' |', '|' + '---|' * len(rows[0])]
         md += ['| ' + ' | '.join(r) + ' |' for r in rows[1:]]
-        return '\n'.join(md + ['', f'Holm correction across {self.family}.'])
+        return '\n'.join(md + [''] + self._foot())
 
     def to_latex(self) -> str:
         esc = lambda s: s.replace('%', r'\%').replace('_', r'\_').replace('&', r'\&').replace('<', r'$<$')
-        rows = [self.HEADER] + self._cells()
+        rows = [self.header] + self._cells()
         body = [' & '.join(esc(v) for v in r) + r' \\' for r in rows[1:]]
-        return '\n'.join([r'\begin{tabular}{' + 'l' * 2 + 'r' * 8 + '}', r'\toprule',
+        lead = 2 if self._has_metric else 1
+        foot = [r'\multicolumn{%d}{l}{\footnotesize %s} \\' % (len(self.header), esc(t)) for t in self._foot()]
+        return '\n'.join([r'\begin{tabular}{' + 'l' * lead + 'r' * 8 + 'l}', r'\toprule',
                           ' & '.join(esc(h) for h in rows[0]) + r' \\', r'\midrule', *body, r'\bottomrule',
-                          r'\end{tabular}'])
+                          *foot, r'\end{tabular}'])
 
 
 def _adjust(rows_by_family, level):
@@ -86,12 +113,13 @@ def _adjust(rows_by_family, level):
     return out
 
 
-def compare_many(systems: dict, groups, *, baseline=None, metric=None, level=0.95, **kwargs) -> Table:
+def compare_many(systems: dict, groups, *, baseline=None, metric=None, level=0.95, deterministic=(), **kwargs) -> Table:
     """Compare several systems on the same queries; Holm-adjust the p-values across all pairs.
 
     systems   {name: per-query scores}, each (n_queries,) or (n_seeds, n_queries).
     baseline  compare every system against this one only (fewer tests, more power); default: all pairs.
-    kwargs    passed to :func:`compare` (unit, scale, estimand, paired_seeds, sesoi, ...).
+    deterministic  names of systems without training randomness (e.g. BM25): they add no seed noise.
+    kwargs    passed to :func:`compare` (unit, scale, estimand, paired_seeds, sesoi, crossed, weight, ...).
     """
     names = list(systems)
     if len(names) < 2:
@@ -100,7 +128,11 @@ def compare_many(systems: dict, groups, *, baseline=None, metric=None, level=0.9
         raise ValueError(f'baseline {baseline!r} is not one of the systems')
     pairs = ([(n, baseline) for n in names if n != baseline] if baseline is not None
              else list(itertools.combinations(names, 2)))
-    rows = [(metric, compare(systems[a], systems[b], groups, names=(a, b), metric=metric, level=level, **kwargs))
+    unknown = set(deterministic) - set(systems)
+    if unknown:
+        raise ValueError(f'deterministic names not among the systems: {sorted(unknown)}')
+    rows = [(metric, compare(systems[a], systems[b], groups, names=(a, b), metric=metric, level=level,
+                             deterministic=(a in deterministic, b in deterministic), **kwargs))
             for a, b in pairs]
     return Table(rows=_adjust([rows], level), family=f'{len(rows)} comparisons')
 
@@ -109,10 +141,12 @@ def crossmodal_scores(sim, item_of_query, ks=(1, 5, 10), directions=('T2I', 'I2T
     """Per-query hit@k in both directions, and per-item RSUM, from one (queries x items) similarity matrix.
 
     sim[i, j] is the similarity of text query i to item j (image or video); item_of_query[i] is query i's item.
-    Returns {metric: (scores in points, groups)}: query-to-item metrics are scored per query and grouped by item;
-    item-to-query metrics and RSUM are scored per item (one value per item). RSUM per item is the sum over k of
-    the item's mean query-to-item hit@k and its item-to-query hit@k, so its mean is RSUM (with equal queries per
-    item).
+    Items with no query stay in the pool as distractors. Returns {metric: (scores in points, groups)}:
+      query-to-item rows: one score per query, grouped by item (the usual caption-weighted R@k);
+      item-to-query rows: one score per item that has queries;
+      RSUM: one score per item, built so that its mean is exactly the sum of the six row means (standard RSUM),
+      also with unequal numbers of queries per item.
+    Ties count against the query (an equally similar distractor beats it).
     """
     s = np.asarray(sim)
     if s.ndim != 2 or s.dtype.kind not in 'fiu':
@@ -123,46 +157,54 @@ def crossmodal_scores(sim, item_of_query, ks=(1, 5, 10), directions=('T2I', 'I2T
     nq, ni = s.shape
     if len(own) != nq:
         raise ValueError(f'{len(own)} item ids for {nq} queries (is the matrix transposed?)')
-    if own.min() < 0 or own.max() >= ni:
-        raise ValueError('item_of_query must index the columns of sim')
+    if own.dtype.kind not in 'iu' or own.min() < 0 or own.max() >= ni:
+        raise ValueError('item_of_query must be integer column indices of sim')
     gold = s[np.arange(nq), own]
     t2i = (s > gold[:, None]).sum(1)                                   # 0-based rank of each query's item
+    counts = np.bincount(own, minlength=ni); has = counts > 0
     best = np.full(ni, -np.inf); np.maximum.at(best, own, gold)        # each item's best-matching own query
-    i2t = (s > best[None, :]).sum(0)
-    counts = np.bincount(own, minlength=ni)
-    if (counts == 0).any():
-        raise ValueError(f'{int((counts == 0).sum())} items have no query; remove them from the gallery')
-    q2i, i2q = directions; out = {}; rsum = np.zeros(ni); items = np.arange(ni)
+    i2t = (s > best[None, :]).sum(0)[has]                              # items without queries can't be queries
+    items = np.flatnonzero(has); m = len(items)
+    q2i, i2q = directions; out = {}; rsum = np.zeros(m)
     for k in ks:
         h = (t2i < k) * 100.0; hi = (i2t < k) * 100.0
         out[f'{q2i} R@{k}'] = (h, own); out[f'{i2q} R@{k}'] = (hi, items)
-        rsum += np.bincount(own, h, minlength=ni) / counts + hi
+        rsum += np.bincount(own, h, minlength=ni)[has] * m / nq + hi    # item totals rescaled: mean = row mean
     out['RSUM'] = (rsum, items)
     return out
 
 
-def compare_crossmodal(sims: dict, item_of_query, *, ks=(1, 5, 10), baseline=None, unit='image',
-                       directions=('T2I', 'I2T'), level=0.95, **kwargs) -> Table:
+def compare_crossmodal(sims: dict, item_of_query, *, ks=(1, 5, 10), baseline=None, unit='image', directions=None,
+                       level=0.95, deterministic=(), crossed=None, **kwargs) -> Table:
     """The standard cross-modal retrieval table for several systems, with clustered, seed-aware intervals.
 
     sims  {name: similarity matrix} or {name: [one matrix per seed]}, all (queries x items) with the same queries.
+    directions  row labels, default ('T2V', 'V2T') when unit='video', else ('T2I', 'I2T').
+    crossed  a second grouping of the queries (e.g. caption template): applied to the query-to-item rows only.
     Holm's correction is applied within each metric (each row block is its own family).
     """
+    if directions is None:
+        directions = ('T2V', 'V2T') if unit == 'video' else ('T2I', 'I2T')
     per = {name: [crossmodal_scores(m, item_of_query, ks, directions)
                   for m in (v if isinstance(v, (list, tuple)) else [v])] for name, v in sims.items()}
-    metrics = list(next(iter(per.values()))[0])
     names = list(per)
     if len(names) < 2:
         raise ValueError('need at least two systems')
+    if baseline is not None and baseline not in per:
+        raise ValueError(f'baseline {baseline!r} is not one of the systems')
+    metrics = list(per[names[0]][0])
     pairs = ([(n, baseline) for n in names if n != baseline] if baseline is not None
              else list(itertools.combinations(names, 2)))
     families = []
     for m in metrics:
-        groups = per[names[0]][0][m][1]
+        groups = per[names[0]][0][m][1]; query_rows = m.startswith(directions[0])
         stack = {n: np.stack([seed[m][0] for seed in per[n]]) for n in names}
-        unit_m = unit if m.startswith(directions[0]) else f'{unit} (one score each)'
+        unit_m = unit if query_rows else f'{unit} (one score each)'
+        extra = dict(crossed=crossed) if (query_rows and crossed is not None) else {}
         families.append([(m, compare(stack[a], stack[b], groups, names=(a, b), metric=m, unit=unit_m, level=level,
-                                     **kwargs)) for a, b in pairs])
-    notes = [f'{directions[0]} rows: per-query scores grouped by {unit}. {directions[1]} and RSUM rows: one score '
+                                     deterministic=(a in deterministic, b in deterministic),
+                                     note_ungrouped=query_rows, **extra, **kwargs)) for a, b in pairs])
+    notes = [f'{directions[0]} rows: per-query scores grouped by {unit}'
+             + (' and crossed groups' if crossed is not None else '') + f'. {directions[1]} and RSUM rows: one score '
              f'per {unit}, so no further grouping is needed.']
     return Table(rows=_adjust(families, level), family='the comparisons of each metric', notes=notes)

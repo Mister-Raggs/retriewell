@@ -216,7 +216,7 @@ def test_plan_catches_unit_mismatch_and_bad_input():
 
 def test_flickr_loader_order_mismatch_is_flagged():
     from pathlib import Path
-    d = Path(__file__).parent / 'data'
+    d = Path(rw.__file__).parent / 'data'
     z = np.load(d / 'flickr1k-t2i-ViT-B-16__laion2b_s34b_b88k.npz'); a = rw.hits_from_ranks(z['t2i']); own = z['owner']
     b = rw.hits_from_ranks(np.load(d / 'flickr1k-t2i-ViT-B-16__openai.npz')['t2i'])
     order = np.lexsort((own, np.concatenate([np.arange(c) for c in np.bincount(own)])))   # caption-major scores
@@ -267,3 +267,42 @@ def test_gallery_bootstrap():
     json.dumps(r.to_dict(), allow_nan=False)
     with pytest.raises(ValueError):
         rw.gallery_bootstrap(a, b[:, :-1], own)
+
+
+def test_round3_compare_fixes():
+    rng = np.random.default_rng(20); k, m = 200, 5; g = np.arange(k).repeat(m); item = rng.normal(0, 1, k).repeat(m)
+    edge = rng.normal(0, 0.8, k).repeat(m)                                  # A is better on some items, worse on others
+    run = lambda e=0.0: item + e + rng.normal(0, 1, k * m) + rng.normal(0, 0.2)
+    A = np.stack([run(edge) for _ in range(5)]); B = np.stack([run() for _ in range(5)])
+    ck = rw.compare(A, B, g, estimand='checkpoints')
+    assert ck.se_test_only is not None and ck.se_total == pytest.approx(ck.se_test)     # se_test_only for both
+    assert any("estimand='recipe' needs several seeds" in w for w in rw.compare(A[0], B[0], g, estimand='recipe').warnings)
+    assert rw.compare(A, B, g).estimand == 'recipe' and rw.compare(A[0], B[0], g).estimand == 'checkpoints'
+    with pytest.raises(ValueError, match='seeds in columns'):
+        rw.compare(A.T, B.T, g)
+    assert any('drop scale' in w for w in rw.compare(A * 100, B * 100, g, scale=100).warnings)
+    tp = np.tile(np.arange(m), k)
+    assert any('same as the' in w for w in rw.compare(A, B, g, crossed=g).warnings)
+    assert any('single template' in w for w in rw.compare(A, B, g, crossed=np.zeros(k * m)).warnings)
+    few = rw.compare(A[0], B[0], g, crossed=tp)
+    assert any('conservative' in w for w in few.warnings) and 'two-way' in few.sentence()
+    gw = rw.compare(A[0], B[0], g[: k * m], weight='group')
+    assert 'independent' not in str(gw) and 'means of item means' in str(gw)
+    small = rw.compare(A[0][:100], B[0][:100], g[:100], weight='group')
+    assert any('approximate' in w for w in small.warnings)
+
+
+def test_deterministic_system_is_calibrated():
+    """A seeded system vs a fixed baseline (BM25-like), equal in expectation: about 5% false detections."""
+    k, m = 300, 5; g = np.arange(k).repeat(m)
+    def make(rng):
+        item = rng.normal(0, 1, k).repeat(m)
+        A = np.stack([item + rng.normal(0, 1, k * m) + rng.normal(0, 0.15) for _ in range(5)])
+        return A, item + rng.normal(0, 1, k * m)
+    rng = np.random.default_rng(21); hits = 0
+    for _ in range(300):
+        A, b = make(rng)
+        r = rw.compare(A, b, g, deterministic=(False, True))
+        hits += r.significant
+    assert hits / 300 < 0.08
+    assert not any('assumed for the other' in w for w in r.warnings) and r.se_test_only is not None

@@ -8,6 +8,7 @@ jobs:
       matrix:
         include:
           - { python: "3.9", numpy: "numpy==1.22.4" }
+          - { python: "3.11", numpy: "numpy" }
           - { python: "3.13", numpy: "numpy" }
     steps:
       - uses: actions/checkout@v4
@@ -16,3 +17,12 @@ jobs:
       - run: pip install "${{ matrix.numpy }}" ".[test]"
       - run: pytest -q
       - run: python examples/flickr30k.py
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install build twine "readme_renderer[md]"
+      - run: python -m build
+      - run: twine check --strict dist/*

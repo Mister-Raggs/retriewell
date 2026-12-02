@@ -10,7 +10,7 @@ import pytest
 
 import retriewell as rw
 
-DATA = Path(__file__).parent / 'data'
+DATA = Path(rw.__file__).parent / 'data'
 
 
 def load(model):

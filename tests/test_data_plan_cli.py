@@ -236,3 +236,48 @@ def test_holm_and_compare_many():
     assert len(rw.compare_many(sys, g, baseline='a').rows) == 5
     downgraded = [r for r in t.rows if r.comparison.significant and r.verdict != r.comparison.verdict]
     assert all(r.p_holm >= 0.05 for r in downgraded)
+
+
+def test_round3_tables_and_crossmodal():
+    rng = np.random.default_rng(22); items = 80; per = rng.integers(2, 9, items); own = np.repeat(np.arange(items), per)
+    own_with_spare = own                                                       # 10 extra distractor items below
+    def sim(noise):
+        s = rng.normal(0, 1, (len(own), items + 10)); s[np.arange(len(own)), own] += noise; return s
+    a, b = sim(2.5), sim(2.0)
+    sc = rw.crossmodal_scores(a, own_with_spare)
+    rows = [sc[f'{d} R@{k}'][0].mean() for d in ('T2I', 'I2T') for k in (1, 5, 10)]
+    assert sc['RSUM'][0].mean() == pytest.approx(sum(rows))                   # standard RSUM, unequal counts
+    assert len(sc['I2T R@1'][0]) == items                                      # captionless items: distractors only
+    t = rw.compare_crossmodal({'a': a, 'b': [b, sim(2.0)]}, own, unit='video', crossed=own % 3)
+    assert [r.metric for r in t.rows][:2] == ['T2V R@1', 'V2T R@1']
+    text = str(t)
+    assert '[1]' in text and 'assumed for the other' in text                   # row warnings shown as footnotes
+    t2 = rw.compare_crossmodal({'a': a, 'b': [b, sim(2.0)]}, own, unit='video', deterministic={'a'})
+    assert 'assumed for the other' not in str(t2) and '\\multicolumn' in t2.to_latex()
+    many = rw.compare_many({'x': a[:, 0], 'y': b[:, 0]}, own)
+    assert 'metric' not in many.header
+
+
+def test_round3_gallery_guards():
+    rng = np.random.default_rng(23); own = np.arange(30).repeat(3); s = rng.normal(size=(90, 30))
+    for bad in (dict(k=0), dict(reps=1)):
+        with pytest.raises(ValueError):
+            rw.gallery_bootstrap(s, s + 0.1, own, **bad)
+    with pytest.raises(ValueError, match='one similarity matrix'):
+        rw.gallery_bootstrap([s, s], s, own)
+    with pytest.raises(ValueError, match='integer'):
+        rw.gallery_bootstrap(s, s, own.astype(float))
+    assert not hasattr(rw.gallery_bootstrap(s, s + rng.normal(0, .1, s.shape), own, reps=50), 'ci_percentile')
+
+
+def test_round3_cli(files, capsys):
+    q = str(files / 'qrels')
+    for name in ('ours_s0.run', 'ours_s1.run', 'ours_s2.run'):
+        (files / name).write_text(RUN)
+    assert main(['check', '-a', str(files / 'ours_s0.run'), '-a', str(files / 'ours_s1.run'), '-a',
+                 str(files / 'ours_s2.run'), '-b', str(files / 'base.run'), '--qrels', q, '--metric', 'rr',
+                 '--deterministic', 'base', '--json']) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out['name_a'] == 'ours' and out['deterministic'] == [False, True]
+    assert main(['plan', '--target', '1']) == 2
+    assert '--se-test' in capsys.readouterr().err

@@ -1,4 +1,3 @@
 recursive-include tests *.py
-recursive-include tests/data *.npz
 recursive-include examples *.py
 include CHANGELOG.md CITATION.cff

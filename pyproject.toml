@@ -15,6 +15,14 @@ authors = [{ name = "Raghav Kachroo" }]
 keywords = ["retrieval", "evaluation", "statistics", "benchmarks", "significance", "clip", "trec"]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Environment :: Console",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Scientific/Engineering :: Information Analysis",
@@ -22,6 +30,8 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://github.com/Mister-Raggs/retriewell"
+Changelog = "https://github.com/Mister-Raggs/retriewell/blob/main/CHANGELOG.md"
 Repository = "https://github.com/Mister-Raggs/retriewell"
 Issues = "https://github.com/Mister-Raggs/retriewell/issues"
 
@@ -36,6 +46,9 @@ version = { attr = "retriewell.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+retriewell = ["data/*.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -92,8 +92,9 @@ def plan(target: float, *, se_test: float | None = None, comparison=None, n_grou
             se_test = comparison.se_test_only
         else:
             se_test = comparison.se_test
-            notes.append('The pilot has fewer than 3 seeds per system, so its SE also contains query-level seed '
-                         'noise and this floor is too pessimistic. A pilot with 3+ seeds per system plans better.')
+            notes.append('The pilot could not separate seed noise from test-set noise (fewer than 3 seeds per system, '
+                         'or an unstable estimate), so its test-set SE also contains query-level seed noise and this '
+                         'floor is too pessimistic. A pilot with 3+ seeds per system plans better.')
         means = max(abs(comparison.mean_a), abs(comparison.mean_b))
         if means <= 1 and target >= 1:
             raise ValueError(f'target {target:g} looks like points, but the pilot scores are on a 0-1 scale (means '
@@ -119,7 +120,8 @@ def plan(target: float, *, se_test: float | None = None, comparison=None, n_grou
     sds = (float(seed_sd), float(seed_sd)) if isinstance(seed_sd, (int, float)) else tuple(map(float, seed_sd))
     if len(sds) != 2 or not all(math.isfinite(x) and x >= 0 for x in sds):
         raise ValueError('seed_sd must be one non-negative number or a pair')
-    table = {n: mde(se_test, sds, n) for n in sorted({1, 2, 3, 5, 10, max_seeds}) if n <= max_seeds}
+    counts = sorted({1, 2, 3, 5, 10, max_seeds}) if any(sds) else [1]     # without seed noise, seeds don't matter
+    table = {n: mde(se_test, sds, n) for n in counts if n <= max_seeds}
     seeds = next((n for n in range(1, max_seeds + 1) if mde(se_test, sds, n) <= target), None)
     factor = None
     if seeds is not None:

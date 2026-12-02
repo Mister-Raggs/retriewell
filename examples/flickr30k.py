@@ -1,6 +1,6 @@
 """Worked example on real data: two public OpenCLIP models on the Flickr30k 1k test set (text-to-image R@1).
 
-The per-query ranks ship with the tests, so this runs offline: python examples/flickr30k.py
+The per-query ranks ship with the package, so this runs offline: python examples/flickr30k.py
 """
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import numpy as np
 
 import retriewell as rw
 
-DATA = Path(__file__).resolve().parents[1] / 'tests' / 'data'
+DATA = Path(rw.__file__).parent / 'data'
 
 
 def hits(model):

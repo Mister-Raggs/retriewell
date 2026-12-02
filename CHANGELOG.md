@@ -1,6 +1,47 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.5.0 (2026-12-02)
+
+First PyPI release. Fixes from a third review (a first-time user installing from GitHub, a statistical audit of the
+0.4.0 features, a release check).
+
+- **Tables:**
+  - row warnings are shown as numbered footnotes in text, Markdown and LaTeX;
+  - one number format per table;
+  - no empty metric column.
+- **`deterministic=`** (CLI `--deterministic NAME`): systems without training randomness (BM25, frozen models) add no
+  seed noise, instead of silently borrowing the other system's.
+- **RSUM:** with unequal captions per item it now equals the sum of the six row means (the standard definition).
+- **Cross-modal tables:**
+  - items without captions stay in the pool as distractors;
+  - `unit="video"` labels rows T2V/V2T;
+  - `crossed=` applies to the query-level rows.
+- **Estimand:** defaults to `'recipe'` with seeds and `'checkpoints'` for single runs, with a warning if `'recipe'` is
+  requested without seeds. The seed-free test SE is computed for both, so `plan()` works from a checkpoint pilot.
+- **Crossed grouping:**
+  - falls back to one-way, with a warning, when the second grouping has one group or equals the first;
+  - notes that it is conservative below about 10 crossed groups;
+  - warnings name the right dimension.
+- **`weight="group"`:** the output says these are means of group means, drops the meaningless "if independent"
+  interval, and warns below 50 groups.
+- **`gallery_bootstrap`:**
+  - documented as conservative (SE about 5-15% high when the pool has no effect);
+  - the off-centre percentile interval is removed;
+  - input checks.
+- **Smaller fixes:**
+  - the CLI strips seed tags from default system names;
+  - clearer `plan` errors;
+  - `p < 0.0001` wording;
+  - a hint when seeds are passed as columns;
+  - a warning when scores are scaled twice.
+- **Packaging:**
+  - `rw.example_data()` ships the Flickr30k example inside the package;
+  - README rewritten for PyPI;
+  - Python version classifiers;
+  - Homepage and Changelog URLs.
+
+
+## 0.4.0 (GitHub only)
 
 - **Crossed groupings:** `crossed=` / `--crossed FILE` gives two-way cluster-robust intervals (Cameron, Gelbach and
   Miller 2011), with seeds too. On items x templates, false detections fall from 18-35% (one-way) to 4-5%.
@@ -10,7 +51,7 @@
   how much the fixed-pool interval understates.
 
 
-## 0.3.0 (unreleased)
+## 0.3.0 (local)
 
 Fixes and features from a second review by users of errorbars, evalci and ranx.
 
@@ -43,7 +84,7 @@ Fixes and features from a second review by users of errorbars, evalci and ranx.
 - **README:** corrected claims about errorbars, and a comparison table.
 
 
-## 0.2.0 (unreleased)
+## 0.2.0 (local)
 
 Hardening after an independent review.
 

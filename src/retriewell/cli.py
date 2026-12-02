@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 import warnings
@@ -55,6 +56,12 @@ def _scores(files, qrels, queries, a, metric):
                      for f in files])
 
 
+def _system_name(files):
+    """A system's default name: its run file name, with a trailing seed tag (_s0, -seed3, ...) removed."""
+    stem = Path(files[0]).stem
+    return re.sub(r'[_.-](s|seed|run)?\d+$', '', stem) or stem if len(files) > 1 else stem
+
+
 def _metrics(spec):
     return [m.strip() for m in spec.split(',') if m.strip()]
 
@@ -88,8 +95,10 @@ def _parser():
                        help='"group": each group counts equally (mean of group means), e.g. topics with unequal '
                             'numbers of query variants')
         c.add_argument('--paired-seeds', action='store_true', help='seed i of A and of B share seed and data order')
-        c.add_argument('--estimand', choices=['recipe', 'checkpoints'], default='recipe',
+        c.add_argument('--estimand', choices=['recipe', 'checkpoints'],
                        help='with several seeds: are the training setups different (default), or these models?')
+        c.add_argument('--deterministic', action='append', default=[], metavar='NAME',
+                       help='a system without training randomness (e.g. BM25): adds no seed noise; repeatable')
         c.add_argument('--sesoi', type=float,
                        help='smallest gap that matters, in reported units (points for R@k); enables "equivalent"')
 
@@ -134,6 +143,8 @@ def _run(a):
     if a.cmd == 'floors':
         print(floors_table()); return 0
     if a.cmd == 'plan':
+        if a.se_test is None and None in (a.groups, a.per_group, a.sd, a.icc):
+            raise ValueError('give --se-test, or all of --groups, --per-group, --sd and --icc')
         sd = None if a.seed_sd is None else (a.seed_sd[0] if len(a.seed_sd) == 1 else tuple(a.seed_sd[:2]))
         r = plan(a.target, se_test=a.se_test, n_groups=a.groups, per_group=a.per_group, sd=a.sd, icc=a.icc,
                  seed_sd=sd, max_seeds=a.max_seeds)
@@ -159,12 +170,14 @@ def _run(a):
                 raise ValueError(f'-s expects NAME=RUN[,RUN...], got {spec!r}')
             name, files = spec.split('=', 1); systems[name] = files.split(',')
         tables = [compare_many({n: _scores(f, qrels, queries, a, m) for n, f in systems.items()}, groups,
-                               baseline=a.baseline, metric=m, scale=_scale(m, a.scale), **opts) for m in metrics]
+                               baseline=a.baseline, metric=m, scale=_scale(m, a.scale),
+                               deterministic=tuple(a.deterministic), **opts) for m in metrics]
         if a.json:
             print(json.dumps([t.to_dict() for t in tables], indent=2)); return 0
         render = {'text': str, 'markdown': lambda t: t.to_markdown(), 'latex': lambda t: t.to_latex()}[a.format]
         print('\n\n'.join(render(t) for t in tables)); return 0
-    names = a.names or (Path(a.a[0]).stem, Path(a.b[0]).stem)
+    names = a.names or (_system_name(a.a), _system_name(a.b))
+    opts['deterministic'] = (names[0] in a.deterministic, names[1] in a.deterministic)
     results = [compare(_scores(a.a, qrels, queries, a, m), _scores(a.b, qrels, queries, a, m), groups, names=names,
                        metric=m, scale=_scale(m, a.scale), **opts) for m in metrics]
     if a.json:
