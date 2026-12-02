@@ -12,6 +12,8 @@ _FLOORS = [
     ('Flickr30k 1k test', 'fine-tuned ViT-B/16, 10 pairs', 'T2I R@1', '1,000 images', 1.19, '1.8 (1.6-1.9)'),
     ('COCO 5k test', 'zero-shot CLIP models, 120 pairs', 'T2I R@1', '5,000 images', 1.31, '1.1 (0.2-1.3)'),
     ('COCO 5k test', 'fine-tuned ViT-B/16, 10 pairs', 'T2I R@1', '5,000 images', 1.27, '1.0 (0.9-1.1)'),
+    ('MSVD test', 'zero-shot CLIP models, 120 pairs', 'T2V R@1', '670 videos', 3.36, '2.4 (0.2-3.1)'),
+    ('MSVD test', 'fine-tuned ViT-B/16, 10 pairs', 'T2V R@1', '670 videos', 3.35, '2.3 (2.1-2.7)'),
     ('CASCADE validation', 'frozen embedding systems, 3 pairs', 'R-Precision', '298 scenarios', 2.9,
      '0.010-0.011'),
 ]
@@ -20,6 +22,7 @@ _SEED_SD = [
     ('ViT-B/16 CLIP fine-tuning', 'Flickr30k T2I R@1', '0.18-0.22'),
     ('ViT-B/32 CLIP fine-tuning', 'COCO T2I R@1', '0.15-0.19'),
     ('ViT-B/16 CLIP fine-tuning', 'COCO T2I R@1', '0.12-0.28'),
+    ('ViT-B/16 CLIP fine-tuning', 'MSVD T2V R@1', '0.27-0.44'),
 ]
 
 

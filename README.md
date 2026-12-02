@@ -5,7 +5,8 @@ a gap your comparison could detect, and how many seeds your next experiment need
 files or similarity matrices.
 
 Retrieval benchmarks give each item several queries: five captions per image on COCO and Flickr30k, about 40 per
-video on MSVD, many paraphrases per scenario on templated benchmarks. They are then scored as if every query were
+video on MSVD, many paraphrases per scenario on templated benchmarks. On MSVD the usual per-caption error bars are
+about 3x too small. They are then scored as if every query were
 independent. They aren't. And a single training run can't say whether a small gain came from the method or the seed.
 
 retriewell:
