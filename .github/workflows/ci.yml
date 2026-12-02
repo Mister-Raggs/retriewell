@@ -2,8 +2,9 @@ name: ci
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04          # still ships Python 3.9
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { python: "3.9", numpy: "numpy==1.22.4" }
