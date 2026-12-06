@@ -229,7 +229,44 @@ def _test_only_var(A, B, g, w, paired):
     # a single run (only allowed for a deterministic system) has no seed noise: its own product is exact
     aa = (_pair_sum(TA, TA, w) - own(TA)) / (na * (na - 1)) if na > 1 else own(TA)
     bb = (_pair_sum(TB, TB, w) - own(TB)) / (nb * (nb - 1)) if nb > 1 else own(TB)
+    # Assumes the seeds of A and B are independent (order does not matter). Matched seeds must be declared with
+    # paired_seeds=True, which also changes the seed-variance term; compare() warns when seeds look matched.
     return (aa - 2 * _pair_sum(TA, TB, w) / (na * nb) + bb) / n ** 2
+
+
+def _test_only_var_jackknife(A, B, g, w, paired):
+    """Delete-one-seed jackknife variance of the U-statistic above (for its degrees of freedom).
+
+    Unpaired: seeds of A and of B are deleted in turn (needs 3+ seeds on a side to delete from it); paired: whole
+    pairs are deleted (needs 3+ pairs). Returns None if no side can be jackknifed.
+    """
+    parts = []
+    if paired:
+        S = len(A)
+        if S >= 3:
+            v = np.array([_test_only_var(np.delete(A, i, 0), np.delete(B, i, 0), g, w, True) for i in range(S)])
+            parts.append((S - 1) / S * ((v - v.mean()) ** 2).sum())
+    else:
+        for side in (0, 1):
+            R = A if side == 0 else B
+            if len(R) >= 3:
+                v = np.array([_test_only_var(np.delete(A, i, 0) if side == 0 else A,
+                                             np.delete(B, i, 0) if side == 1 else B, g, w, False) for i in range(len(R))])
+                parts.append((len(R) - 1) / len(R) * ((v - v.mean()) ** 2).sum())
+    return float(sum(parts)) if parts else None
+
+
+def _matched_seed_signal(A, B, g):
+    """How much more seed i of A agrees with seed i of B than with other seeds of B: item-level correlation of each
+    seed's deviation from its system's seed average. Near 0 for independent seeds; clearly positive (or negative) if
+    seeds are matched."""
+    k = int(g.max()) + 1
+    TA = np.stack([np.bincount(g, r - r.mean(), minlength=k) for r in A])
+    TB = np.stack([np.bincount(g, r - r.mean(), minlength=k) for r in B])
+    TA, TB = TA - TA.mean(0), TB - TB.mean(0)          # seed residuals: remove what every seed of a system shares
+    c = np.corrcoef(TA, TB)[:len(A), len(A):]
+    same = float(np.mean(np.diag(c))); other = float((c.sum() - np.trace(c)) / (c.size - len(A)))
+    return same - other
 
 
 def _satterthwaite(parts):
@@ -374,6 +411,13 @@ def compare(a, b, groups, *, names=('A', 'B'), unit='item', metric=None, scale=1
                 if worst < 3 / math.sqrt(n):
                     warnings.append(f'A seed of {name} barely agrees with the others query by query (correlation '
                                     f'{worst:.2f}): check that every seed lists the queries in the same order.')
+        if not paired_seeds and na == nb >= 3 and not (det_a or det_b) and A.std(1).min() > 0 and B.std(1).min() > 0:
+            excess = _matched_seed_signal(A, B, g)
+            if abs(excess) > max(0.1, 3 / math.sqrt(k)):
+                warnings.append(f'Seed i of {names[0]} and seed i of {names[1]} look matched (their item-level agreement '
+                                f'differs from other seed pairs by {excess:+.2f}). If they share randomness (same seed or '
+                                'data order), pass paired_seeds=True: the unpaired seed variance is then too '
+                                f'{"large" if excess > 0 else "small"}.')
         # Seed-free test-set variance (all-pairs U-statistic): needs 3+ seeds on every non-deterministic side.
         enough = all(m >= 3 or det for m, det in ((na, det_a), (nb, det_b))) and not (det_a and det_b)
         if paired_seeds:
