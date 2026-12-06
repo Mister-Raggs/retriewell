@@ -4,7 +4,7 @@ Benchmarks give each item several queries (five captions per image, many paraphr
 if every query were independent. retriewell groups queries by item, folds in training-seed noise, and reports an
 honest interval, the gap this comparison could reliably detect, and how many seeds an experiment needs.
 """
-__version__ = '0.5.0'
+__version__ = '0.5.1'
 
 from .compare import A_BETTER, B_BETTER, EQUIVALENT, INCONCLUSIVE, NOT_ESTABLISHED, VERDICTS, Comparison, compare
 from .consistency import Consistency, consistency

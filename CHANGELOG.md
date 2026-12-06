@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.1 (unreleased)
+
+From an outside statistical review and a validation study (paired and independent seeds, two simulators, held-out
+scenarios, comparison with established tests).
+
+- **Matched-seed warning:** when seed *i* of two systems looks matched (item-level agreement of seed residuals) but
+  `paired_seeds` is not set, `compare()` says so. Pairing is never inferred automatically; declare it with
+  `paired_seeds=True` (CLI `--paired-seeds`).
+- **Docs:** the quickstart and `examples/flickr30k.py` declare the bundled example seeds as paired (they share data
+  order across recipes). The independent-seed estimator is unchanged and still order-invariant.
+- **Small-sample rule unchanged:** with fewer than 3 seeds, or a non-positive seed-free test-set estimate, the interval
+  falls back to the conservative grouped + seed variance. Truncation at zero and jackknife degrees of freedom were
+  validated as alternatives and not adopted (truncation over-rejects with 3 paired seeds; neither held up under
+  negatively paired seeds).
+- Internal: delete-one-seed jackknife of the test-set variance (`_test_only_var_jackknife`), used in validation.
+- Tests for independent, positively and negatively paired seeds and the independent limit.
+
 ## 0.5.0 (2026-12-02)
 
 First PyPI release. Fixes from a third review (a first-time user installing from GitHub, a statistical audit of the

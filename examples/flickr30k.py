@@ -28,7 +28,8 @@ print(result, '\n\n' + result.sentence(), '\n')
 z = np.load(DATA / 'flickr1k-t2i-B32-R0-R2-10seeds.npz')
 R0, R2 = rw.hits_from_ranks(z['R0']), rw.hits_from_ranks(z['R2'])
 print(rw.compare(R0[3], R2[3], image, names=('5 epochs', '10 epochs'), unit='image', metric='R@1', scale=100), '\n')
-ten = rw.compare(R0, R2, image, names=('5 epochs', '10 epochs'), unit='image', metric='R@1', scale=100)
+ten = rw.compare(R0, R2, image, names=('5 epochs', '10 epochs'), unit='image', metric='R@1', scale=100,
+                 paired_seeds=True)   # seed i of both recipes shares its random seed and data order
 print(ten, '\n')
 
 # 3. Planning from the 10-seed pilot: how many seeds to resolve a 0.5-point gap between recipes?

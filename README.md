@@ -29,8 +29,9 @@ pip install retriewell
 import retriewell as rw
 
 d = rw.example_data()   # per-caption hit@1 on Flickr30k (5,000 captions of 1,000 images); 10 seeds of two recipes
+# seed i of both recipes used the same random seed and data order, so the seeds are paired
 r = rw.compare(d["r0"], d["r2"], groups=d["image"], names=("5 epochs", "10 epochs"),
-               unit="image", metric="R@1", scale=100)
+               unit="image", metric="R@1", scale=100, paired_seeds=True)
 print(r)
 ```
 
@@ -38,12 +39,17 @@ print(r)
 5 epochs vs 10 epochs (R@1)  (5,000 queries in 1,000 images)
   scores           74.76 vs 75.04   gap -0.28 (10 epochs higher)
   question         is one training setup better than the other, allowing for training luck (seeds) and the test set?
-  95% interval     [-0.66, +0.10], p = 0.139   (if queries were independent: [-0.65, +0.09])
+  95% interval     [-0.68, +0.12], p = 0.157   (if queries were independent: [-0.66, +0.10])
   grouping         widens the test-set error bars 1.17x; ~3,625 effective independent queries (design effect 1.38)
-  seed noise       SE 0.16 from seeds vs 0.09 from the test set (10 and 10 seeds)
-  detectable gap   for this pair on this test set, a true gap of ~0.53 would be detected 80% of the time
-  verdict          INCONCLUSIVE: the data are consistent with gaps from -0.66 to +0.10.
+  seed noise       SE 0.15 from seeds vs 0.12 from the test set (10 and 10 seeds)
+  detectable gap   for this pair on this test set, a true gap of ~0.56 would be detected 80% of the time
+  verdict          INCONCLUSIVE: the data are consistent with gaps from -0.68 to +0.12.
 ```
+
+Seeds that share randomness across systems (the same seed number and data order) must be declared with
+`paired_seeds=True` (CLI `--paired-seeds`). Left undeclared, retriewell warns when seed *i* of both systems looks
+matched; the independent-seed interval is then too wide for positively matched seeds and too narrow for negatively
+matched ones.
 
 One run of each (`d["r0"][3]` vs `d["r2"][3]`) shows the 5-epoch recipe *ahead* by 0.24, also inconclusive. Single
 runs point the wrong way surprisingly often. `r.sentence()` gives one line for a paper; `r.to_dict()` gives every
