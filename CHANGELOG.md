@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.5.1 (unreleased)
+## 0.5.1 (2026-12-06)
+
+**Correction for 0.5.0 users.** The 0.5.0 quickstart compared the bundled example seeds as independent, but seed *i* of
+both recipes shares its random seed and data order. If your seeds share randomness across the systems you compare
+(same seed numbers and data order), rerun with `paired_seeds=True` (CLI `--paired-seeds`). Positively matched seeds
+analysed as independent give intervals that are too wide; negatively matched seeds give intervals that are too narrow.
+0.5.1 warns when seeds look matched but are not declared paired. The statistics themselves are unchanged.
 
 From an outside statistical review and a validation study (paired and independent seeds, two simulators, held-out
 scenarios, comparison with established tests).

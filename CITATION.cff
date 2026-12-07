@@ -6,7 +6,7 @@ authors:
   - family-names: Kachroo
     given-names: Raghav
 version: 0.5.1
-date-released: 2026-12-02
+date-released: 2026-12-06
 license: MIT
 repository-code: "https://github.com/Mister-Raggs/retriewell"
 # TODO(author): add the arXiv preprint as preferred-citation once it has an ID.
